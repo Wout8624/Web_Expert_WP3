@@ -6,8 +6,8 @@ Made for Web Expert, WP3 (FeathersJS).
 
 ## Tech
 
-- **Backend:** FeathersJS 5, Express, MongoDB, TypeBox, feathers-permissions
-- **Frontend:** Vue 3, Vue Router, Pinia
+- **Backend:** FeathersJS 5 (TypeScript), Express, MongoDB, TypeBox, feathers-permissions
+- **Frontend:** Vue 3 (TypeScript), Vue Router, Pinia
 - **Tests:** Mocha and c8
 
 ## Features
