@@ -23,7 +23,7 @@ Made for Web Expert, WP3 (FeathersJS).
 **1. Start MongoDB** (Docker)
 
 ```bash
-docker run -d --name inventory-vault-mongo --restart unless-stopped -p 27017:27017 -v inventory-vault-data:/data/db mongo:7
+docker compose up -d
 ```
 
 **2. Start the backend**: <http://localhost:3030>
@@ -45,7 +45,7 @@ npm run dev
 **4. Make an admin.** Register an account, then:
 
 ```bash
-docker exec -it inventory-vault-mongo mongosh inventory-vault
+docker compose exec mongo mongosh inventory-vault
 db.users.updateOne({ email: "admin@vault.be" }, { $set: { permissions: ["admin"] } })
 ```
 
@@ -74,6 +74,7 @@ npm run coverage
 
 ```
 inventory-vault/
+├── compose.yml MongoDB (Docker)
 ├── backend/    Feathers API
 └── frontend/   Vue + Pinia app
 ```
