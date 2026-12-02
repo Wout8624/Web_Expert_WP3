@@ -1,77 +1,79 @@
-// // For more information about this file see https://dove.feathersjs.com/guides/cli/service.schemas.html
-import { resolve } from '@feathersjs/schema'
-import { Type, getValidator, querySyntax, StringEnum } from '@feathersjs/typebox'
-import { ObjectIdSchema } from '@feathersjs/typebox'
-import type { Static } from '@feathersjs/typebox'
+// For more information about this file see https://dove.feathersjs.com/guides/cli/service.html
+import { authenticate } from '@feathersjs/authentication'
 
-import type { HookContext } from '../../declarations'
-import { dataValidator, queryValidator } from '../../validators'
-import type { VaultService } from './vault.class'
+import { hooks as schemaHooks } from '@feathersjs/schema'
+import checkPermissions from 'feathers-permissions'
 
-// the stats every item has, all numbers between 0 and 100
-export const statsSchema = Type.Object(
-    {
-        attack: Type.Integer({ minimum: 0, maximum: 100 }),
-        defence: Type.Integer({ minimum: 0, maximum: 100 }),
-        health: Type.Integer({ minimum: 0, maximum: 100 })
-    },
-    { additionalProperties: false }
-)
+import {
+    vaultDataValidator,
+    vaultPatchValidator,
+    vaultQueryValidator,
+    vaultResolver,
+    vaultExternalResolver,
+    vaultDataResolver,
+    vaultPatchResolver,
+    vaultQueryResolver
+} from './vault.schema'
 
-// Main data model schema
-export const vaultSchema = Type.Object(
-    {
-        _id: ObjectIdSchema(),
-        name: Type.String({ minLength: 2, maxLength: 40 }),
-        itemClass: StringEnum(['weapon', 'defence', 'potion']),
-        rarity: StringEnum(['common', 'uncommon', 'rare', 'epic', 'legendary']),
-        stats: statsSchema,
-        quantity: Type.Integer({ minimum: 0, maximum: 999 }),
-        description: Type.Optional(Type.String({ maxLength: 200 })),
-        createdAt: Type.Number(),
-        updatedAt: Type.Number()
-    },
-    { $id: 'Vault', additionalProperties: false }
-)
-export type Vault = Static<typeof vaultSchema>
-export const vaultValidator = getValidator(vaultSchema, dataValidator)
-export const vaultResolver = resolve<Vault, HookContext<VaultService>>({})
+import type { Application } from '../../declarations'
+import { VaultService, getOptions } from './vault.class'
 
-export const vaultExternalResolver = resolve<Vault, HookContext<VaultService>>({})
+export const vaultPath = 'vault'
+export const vaultMethods: Array<keyof VaultService> = ['find', 'get', 'create', 'patch', 'remove']
 
-// Schema for creating new entries
-export const vaultDataSchema = Type.Pick(
-    vaultSchema,
-    ['name', 'itemClass', 'rarity', 'stats', 'quantity', 'description'],
-    { $id: 'VaultData' }
-)
-export type VaultData = Static<typeof vaultDataSchema>
-export const vaultDataValidator = getValidator(vaultDataSchema, dataValidator)
-export const vaultDataResolver = resolve<Vault, HookContext<VaultService>>({
-    createdAt: async () => Date.now(),
-    updatedAt: async () => Date.now()
-})
+export * from './vault.class'
+export * from './vault.schema'
 
-// Schema for updating existing entries (every field is optional here)
-export const vaultPatchSchema = Type.Partial(vaultDataSchema, {
-    $id: 'VaultPatch'
-})
-export type VaultPatch = Static<typeof vaultPatchSchema>
-export const vaultPatchValidator = getValidator(vaultPatchSchema, dataValidator)
-export const vaultPatchResolver = resolve<Vault, HookContext<VaultService>>({
-    updatedAt: async () => Date.now()
-})
+// only users with 'admin' in their permissions array get through this hook
+// 'as any' because the types of feathers-permissions are made for Feathers 4 (the code works fine)
+const onlyAdmin = checkPermissions({ roles: ['admin'] }) as any
 
-// Schema for allowed query properties
-export const vaultQueryProperties = Type.Pick(vaultSchema, ['_id', 'name', 'itemClass', 'rarity', 'quantity'])
-export const vaultQuerySchema = Type.Intersect(
-    [
-        querySyntax(vaultQueryProperties),
-        // Add additional query properties here
-        Type.Object({}, { additionalProperties: false })
-    ],
-    { additionalProperties: false }
-)
-export type VaultQuery = Static<typeof vaultQuerySchema>
-export const vaultQueryValidator = getValidator(vaultQuerySchema, queryValidator)
-export const vaultQueryResolver = resolve<VaultQuery, HookContext<VaultService>>({})
+// A configure function that registers the service and its hooks via `app.configure`
+export const vault = (app: Application) => {
+    // Register our service on the Feathers application
+    app.use(vaultPath, new VaultService(getOptions(app)), {
+        // A list of all methods this service exposes externally
+        methods: vaultMethods,
+        // You can add additional custom events to be sent to clients here
+        events: []
+    })
+    // Initialize hooks
+    app.service(vaultPath).hooks({
+        around: {
+            all: [
+                authenticate('jwt'),
+                schemaHooks.resolveExternal(vaultExternalResolver),
+                schemaHooks.resolveResult(vaultResolver)
+            ]
+        },
+        before: {
+            all: [schemaHooks.validateQuery(vaultQueryValidator), schemaHooks.resolveQuery(vaultQueryResolver)],
+            find: [],
+            get: [],
+            create: [
+                onlyAdmin,
+                schemaHooks.validateData(vaultDataValidator),
+                schemaHooks.resolveData(vaultDataResolver)
+            ],
+            patch: [
+                onlyAdmin,
+                schemaHooks.validateData(vaultPatchValidator),
+                schemaHooks.resolveData(vaultPatchResolver)
+            ],
+            remove: [onlyAdmin]
+        },
+        after: {
+            all: []
+        },
+        error: {
+            all: []
+        }
+    })
+}
+
+// Add this service to the service type index
+declare module '../../declarations' {
+    interface ServiceTypes {
+        [vaultPath]: VaultService
+    }
+}
